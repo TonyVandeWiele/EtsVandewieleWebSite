@@ -174,9 +174,11 @@ p {
 }
 
 :focus-visible {
-  outline: 3px solid var(--orange);
-  outline-offset: 3px;
+  /* Contour foncé + halo blanc : visible sur fond clair comme sur fond anthracite */
+  outline: 3px solid var(--char-deep);
+  outline-offset: 2px;
   border-radius: 4px;
+  box-shadow: 0 0 0 7px var(--white);
 }
 
 ::selection {
@@ -739,6 +741,29 @@ header nav {
   gap: 0.75rem;
 }
 
+/* Sur téléphone, appeler et venir passent avant les offres */
+.hero-actions-mobile {
+  display: none;
+}
+
+.hero-offers-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--on-dark);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .hero-actions-mobile {
+    display: flex;
+  }
+
+  .hero-actions-desktop {
+    display: none;
+  }
+}
+
 /* Panneau « porte du magasin » : statut en direct */
 .shop-sign {
   padding: var(--space-3);
@@ -1253,9 +1278,9 @@ header nav {
 }
 
 .cat-link::after {
-  content: '\f061';
-  font-family: 'Font Awesome 6 Free';
-  font-weight: 900;
+  content: '→';
+  font-family: inherit;
+  font-weight: 700;
   font-size: 0.8rem;
   transition: transform var(--dur-fast) ease;
 }
@@ -1419,6 +1444,11 @@ header nav {
 /* Une ou deux offres restantes : les cartes gardent leur largeur normale */
 .promo-offers .news-list {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+
+/* Trois offres secondaires ou plus : la grande carte ne s'étire pas sur toute la colonne */
+.promo-offers .actu-grid:has(.news-item:nth-child(3)) {
+  align-items: start;
 }
 
 /* Plus aucune offre en cours : message de remplacement */
@@ -2503,9 +2533,9 @@ a.news-item:hover .news-more::after {
 }
 
 .faq-question::after {
-  content: '\2b';
-  font-family: 'Font Awesome 6 Free';
-  font-weight: 900;
+  content: '+';
+  font-family: inherit;
+  font-weight: 700;
   position: absolute;
   right: 0.25rem;
   top: 50%;
@@ -2667,6 +2697,9 @@ a.news-item:hover .news-more::after {
 }
 
 .c-item a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-weight: 600;
   color: var(--on-dark);
   text-decoration: none;
@@ -2725,8 +2758,49 @@ a.news-item:hover .news-more::after {
   font-weight: 700;
 }
 
+/* Fermeture exceptionnelle : une ligne d'horaire comme les autres */
+#hero-closure span {
+  font-weight: 600;
+}
+
+.shop-sign-list li[hidden],
+.schedule-row[hidden] {
+  display: none;
+}
+
+#contact-closure {
+  margin-top: 0.4rem;
+}
+
+#contact-closure dt span {
+  display: block;
+  font-weight: 400;
+  color: var(--on-dark-muted);
+}
+
+#contact-closure dt {
+  color: var(--on-dark);
+}
+
 .schedule-closed {
   color: #FFB4AB;
+}
+
+.contact-call {
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+.contact-call + .contact-route {
+  margin-top: 0.75rem;
+}
+
+.tip-call {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--orange-ink);
+  font-weight: 700;
 }
 
 .contact-route {
@@ -2973,8 +3047,9 @@ body:has(.promo-toast.show) .back-to-top {
   background: var(--char-soft);
 }
 
-/* Pas de notification promo sur mobile : elle masquerait le contenu */
+/* Rien de flottant sur mobile : cela masquerait le contenu */
 @media (max-width: 768px) {
+  .back-to-top,
   .promo-toast {
     display: none !important;
   }
@@ -3314,8 +3389,22 @@ body:has(.promo-toast.show) .back-to-top {
   }
 
   .hero {
-    align-items: flex-end;
-    padding-top: calc(var(--topbar-h) + var(--nav-h) + var(--space-4));
+    align-items: flex-start;
+    padding-top: calc(var(--topbar-h) + var(--nav-h) + 1.25rem);
+  }
+
+  .hero-inner {
+    gap: 1rem;
+  }
+
+  .hero-badge {
+    margin-bottom: 0.75rem;
+  }
+
+  .hero-lead {
+    margin-bottom: 1rem;
+    font-size: 1rem;
+    line-height: 1.5;
   }
 
   .hero::after {
@@ -3601,6 +3690,11 @@ body:has(.promo-toast.show) .back-to-top {
   .action-band-actions .btn {
     flex: 1 1 100%;
     justify-content: center;
+  }
+
+  .hero-actions-mobile .btn {
+    flex: 1 1 0;
+    padding-inline: 0.75rem;
   }
 
   .partner-grid {

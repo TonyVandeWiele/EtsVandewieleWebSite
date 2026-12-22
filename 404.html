@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Page Introuvable | Ets Van de Wiele</title>
 
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800;900&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-
-  <link rel="stylesheet" href="css/style.css?v=20261128">
+  <!-- Chemins absolus : cette page s'affiche aussi pour des adresses comme /dossier/page -->
+  <link rel="stylesheet" href="/css/fonts.css">
+  <link rel="stylesheet" href="/css/style.css?v=20261222">
 
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23FF8800' rx='20'/><text x='50' y='75' font-size='70' font-family='Arial, sans-serif' font-weight='900' text-anchor='middle' fill='%23ffffff'>V</text></svg>">
 
   <style>
     /* Styles spécifiques pour centrer la page 404 */
     body {
-      background-color: var(--light-bg);
+      background-color: var(--paper);
       height: 100vh;
       display: flex;
       flex-direction: column;
@@ -28,9 +28,9 @@
       max-width: 600px;
       padding: 40px;
       background: white;
-      border-radius: var(--border-radius-soft);
-      box-shadow: var(--shadow-soft);
-      border-top: 5px solid var(--accent-orange);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-2);
+      border-top: 5px solid var(--orange);
       animation: reveal-up 0.8s ease;
     }
 
@@ -38,7 +38,7 @@
       font-family: 'Montserrat', sans-serif;
       font-size: 8rem;
       font-weight: 900;
-      color: var(--primary-green);
+      color: var(--orange-ink);
       line-height: 1;
       margin-bottom: 10px;
       position: relative;
@@ -48,7 +48,7 @@
     /* Petite animation du tracteur sur le 404 */
     .tractor-icon {
       font-size: 3rem;
-      color: var(--accent-orange);
+      color: var(--orange);
       position: absolute;
       top: -20px;
       right: -20px;
@@ -56,8 +56,8 @@
       animation: float 3s ease-in-out infinite;
     }
 
-    h2 {
-      color: var(--text-dark);
+    h1 {
+      color: var(--ink);
       font-size: 2rem;
       margin-bottom: 20px;
     }
@@ -66,6 +66,10 @@
       color: #666;
       font-size: 1.1rem;
       margin-bottom: 40px;
+    }
+
+    .error-phone {
+      margin: 24px 0 0;
     }
 
     /* Animation simple */
@@ -93,16 +97,17 @@
     <svg class="icon tractor-icon" viewBox="0 0 640 512" aria-hidden="true"><use href="#s-tractor"></use></svg>
   </div>
 
-  <h2>Oups ! Vous êtes hors-piste.</h2>
+  <h1>Oups ! Vous êtes hors-piste.</h1>
 
   <p>
     Il semblerait que cette page ait été tondue par erreur ou n'existe plus.<br>
     Ne restez pas en friche, retournez vite en terrain sûr !
   </p>
 
-  <a href="index.html" class="btn btn-primary">
+  <a href="/" class="btn btn-primary">
     <svg class="icon" viewBox="0 0 576 512" aria-hidden="true"><use href="#s-house"></use></svg> Retour à l'Accueil
   </a>
+  <p class="error-phone">Ou appelez-nous : <a href="tel:+3269866047">069 86 60 47</a></p>
 </div>
 
 </body>

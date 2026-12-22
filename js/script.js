@@ -9,6 +9,14 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => window.scrollTo(0, 0), 10);
   }
 
+  // Fermetures et promotions publiées depuis /admin. En cas de panne ou tant que rien n'est
+  // publié, contenuPublie vaut null et la page garde ce qui est écrit dans le HTML.
+  const contenuPublie = document.getElementById('actu')
+    ? fetch('/api/contenu', { signal: AbortSignal.timeout?.(5000) })
+      .then(r => (r.ok ? r.json() : null))
+      .catch(() => null)
+    : Promise.resolve(null);
+
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // =======================================================
@@ -146,41 +154,190 @@ document.addEventListener('DOMContentLoaded', () => {
   // =======================================================
   // Date du jour à l'heure belge, au format AAAA-MM-JJ
   const todayISO = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
-  const isActive = (el) => {
-    const { from, until } = el.dataset;
-    return (!from || todayISO >= from) && (!until || todayISO <= until);
-  };
-
-  document.querySelectorAll('[data-offer]').forEach(el => {
-    if (!isActive(el)) el.remove();
-  });
+  const enPeriode = (from, until) => (!from || todayISO >= from) && (!until || todayISO <= until);
+  const isActive = (el) => enPeriode(el.dataset.from, el.dataset.until);
 
   const offersBlock = document.getElementById('promo-offers');
-  if (offersBlock) {
+  const filterOffers = () => {
+    document.querySelectorAll('[data-offer]').forEach(el => {
+      if (!isActive(el)) el.remove();
+    });
+    if (!offersBlock) return;
     offersBlock.querySelectorAll('.actu-sidebar').forEach(aside => {
       if (!aside.querySelector('[data-offer]')) aside.remove();
     });
-    if (!offersBlock.querySelector('[data-offer]')) {
-      offersBlock.querySelector('.actu-grid')?.remove();
-      const empty = document.getElementById('offer-empty');
-      if (empty) empty.hidden = false;
+    const hasOffers = Boolean(offersBlock.querySelector('[data-offer]'));
+    if (!hasOffers) offersBlock.querySelector('.actu-grid')?.remove();
+    const empty = document.getElementById('offer-empty');
+    if (empty) empty.hidden = hasOffers;
+  };
+  filterOffers();
+
+  // Le texte vient d'un formulaire : toujours textContent, jamais innerHTML
+  const make = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
+  };
+  const makeIcon = (id, viewBox) => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('viewBox', viewBox);
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(NS, 'use');
+    use.setAttribute('href', `#${id}`);
+    svg.appendChild(use);
+    return svg;
+  };
+  const makeImage = (offer) => {
+    const img = make('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = offer.imageAlt;
+    img.src = offer.image;
+    return img;
+  };
+  const shortDate = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
+  const fullDate = (iso) => iso.split('-').reverse().join('/');
+  const newTabNote = () => make('span', 'sr-only', ' (nouvel onglet)');
+  const openInNewTab = (link, url) => {
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  };
+  const makePrice = (offer) => {
+    const price = make('p', 'news-price');
+    price.append(make('strong', '', offer.prix));
+    if (offer.ancienPrix) price.append(' ', make('s', '', offer.ancienPrix));
+    if (offer.prixDetail) price.append(' ', make('span', '', offer.prixDetail));
+    return price;
+  };
+
+  const makeMainOffer = (offer) => {
+    const card = make('article', 'actu-main-card');
+    if (offer.image) {
+      const visual = make('div', `actu-visual ${offer.pleinCadre ? 'is-photo' : 'is-product'}`);
+      visual.append(makeImage(offer));
+      if (offer.etiquette) {
+        const badge = make('span', 'actu-badge');
+        badge.append(makeIcon('s-gift', '0 0 512 512'), ` ${offer.etiquette}`);
+        visual.append(badge);
+      }
+      card.append(visual);
     }
-  }
+
+    const content = make('div', 'actu-content');
+    if (!offer.image && offer.etiquette) content.append(make('span', 'actu-tag', offer.etiquette));
+    content.append(make('h4', '', offer.titre));
+    if (offer.texte) content.append(make('p', '', offer.texte));
+    if (offer.prix) content.append(makePrice(offer));
+    if (offer.points.length) {
+      const list = make('ul', 'actu-features');
+      offer.points.forEach(point => {
+        const li = make('li');
+        li.append(makeIcon('s-check', '0 0 448 512'), ` ${point}`);
+        list.append(li);
+      });
+      content.append(list);
+    }
+    if (offer.au) {
+      const start = offer.du ? `du ${fullDate(offer.du)} au` : "jusqu'au";
+      content.append(make('p', 'actu-period', `Période de l'action\u00a0: ${start} ${fullDate(offer.au)}`));
+    }
+    const actions = make('div', 'actu-actions');
+    if (offer.lien) {
+      const link = make('a', 'btn btn-primary', offer.lienTexte || 'En savoir plus');
+      openInNewTab(link, offer.lien);
+      link.append(newTabNote());
+      actions.append(link);
+    }
+    const contact = make('a', 'text-link', 'Passer au magasin');
+    contact.href = '#contact';
+    actions.append(contact);
+    content.append(actions);
+    card.append(content);
+    return card;
+  };
+
+  const makeSideOffer = (offer) => {
+    const card = make(offer.lien ? 'a' : 'div', 'news-item');
+    if (offer.lien) openInNewTab(card, offer.lien);
+    if (offer.image) {
+      const thumb = make('span', offer.pleinCadre ? 'news-thumb is-photo' : 'news-thumb');
+      thumb.append(makeImage(offer));
+      card.append(thumb);
+    }
+    const info = make('span', 'news-info');
+    const label = offer.etiquette || (offer.au ? `Jusqu'au ${shortDate(offer.au)}` : '');
+    if (label) info.append(make('span', 'news-date', label));
+    info.append(make('span', 'news-title', offer.titre));
+    if (offer.prix) {
+      const price = make('span', 'news-price');
+      price.append(...makePrice(offer).childNodes);
+      info.append(price);
+    }
+    if (offer.texte) info.append(make('span', 'news-text', offer.texte));
+    if (offer.lien) {
+      const more = make('span', 'news-more', offer.lienTexte || 'En savoir plus');
+      more.append(newTabNote());
+      info.append(more);
+    }
+    card.append(info);
+    return card;
+  };
+
+  const renderOffers = (offers) => {
+    if (!offersBlock) return;
+    const [main, ...others] = offers.filter(o => enPeriode(o.du, o.au));
+    const grid = make('div', 'actu-grid');
+    if (main) {
+      const card = makeMainOffer(main);
+      card.dataset.offer = '';
+      grid.append(card);
+    }
+    if (others.length) {
+      const aside = make('aside', 'actu-sidebar');
+      aside.setAttribute('aria-label', 'Autres offres');
+      const list = make('div', 'news-list');
+      others.forEach(offer => {
+        const card = makeSideOffer(offer);
+        card.dataset.offer = '';
+        list.append(card);
+      });
+      aside.append(list);
+      grid.append(aside);
+    }
+    offersBlock.querySelector('.actu-grid')?.remove();
+    offersBlock.querySelector('.promo-block-title').after(grid);
+    filterOffers();
+    // La hauteur de la page a changé : les animations recalculent leurs repères
+    window.ScrollTrigger?.refresh();
+  };
+
+  contenuPublie.then(contenu => { if (contenu) renderOffers(contenu.offres); });
 
   // =======================================================
   // 6. Notification promo
   // =======================================================
   const promoToast = document.getElementById('promoToast');
   const promoSection = document.getElementById('actu');
-  const toastActive = promoToast ? isActive(promoToast) : false;
-  if (promoToast && !toastActive) promoToast.hidden = true;
-
   const storage = {
     get(key) { try { return sessionStorage.getItem(key); } catch { return null; } },
     set(key, val) { try { sessionStorage.setItem(key, val); } catch { /* stockage indisponible */ } }
   };
 
-  if (promoToast && promoSection && toastActive) {
+  const initToast = (contenu) => {
+    if (!promoToast || !promoSection) return;
+    const reglage = contenu?.notification;
+    const toastActive = reglage ? reglage.active && enPeriode('', reglage.au) : isActive(promoToast);
+    if (!toastActive) {
+      promoToast.hidden = true;
+      return;
+    }
+    if (reglage) promoToast.querySelector('.toast-sub').textContent = reglage.texte;
+
     const dismiss = () => {
       storage.set('promoSeen', 'true');
       promoToast.classList.remove('show');
@@ -208,7 +365,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       window.addEventListener('scroll', updateToast, { passive: true });
     }
-  }
+  };
+  contenuPublie.then(initToast);
 
   // =======================================================
   // 7. FAQ : afficher plus de questions
@@ -250,6 +408,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const fmt = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 
+  // Fermetures exceptionnelles publiées depuis /admin : { du, au, motif }, bornes incluses
+  let fermetures = [];
+  const fermetureDu = (iso) => fermetures.find(f => iso >= f.du && iso <= f.au);
+  const addDays = (iso, n) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  const longDate = (iso) => new Date(`${iso}T12:00:00Z`)
+    .toLocaleDateString('fr-BE', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .replace(/^1 /, '1er ')
+    .replace(' ', '\u00a0');
+
   // Heure belge, quel que soit le fuseau du visiteur
   const belgianNow = () => {
     try {
@@ -267,9 +438,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const computeStatus = () => {
     const { day, minutes } = belgianNow();
-    const today = SCHEDULE[day];
+    const iso = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+    const fermeture = fermetureDu(iso);
+    const today = fermeture ? [] : SCHEDULE[day];
     const slot = today.find(([s, e]) => minutes >= s && minutes < e);
-    const base = { day, minutes, today };
+    const base = { day, minutes, today, fermeture };
 
     if (slot) {
       return { ...base, open: true, short: `jusqu'à ${fmt(slot[1])}` };
@@ -280,10 +453,11 @@ document.addEventListener('DOMContentLoaded', () => {
       return { ...base, open: false, short: `rouvre à ${fmt(laterToday[0])}` };
     }
 
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 1; i <= 120; i++) {
       const d = (day + i) % 7;
-      if (SCHEDULE[d].length) {
-        const when = i === 1 ? 'demain' : DAY_NAMES[d];
+      const date = addDays(iso, i);
+      if (SCHEDULE[d].length && !fermetureDu(date)) {
+        const when = i === 1 ? 'demain' : i < 7 ? DAY_NAMES[d] : `le ${longDate(date)}`;
         return { ...base, open: false, short: `rouvre ${when} à ${fmt(SCHEDULE[d][0][0])}` };
       }
     }
@@ -308,6 +482,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!bar) return;
     bar.hidden = false;
     bar.replaceChildren();
+
+    // Fermeture exceptionnelle : la ligne « du … au … » de la pancarte le dit déjà
+    bar.hidden = Boolean(status.fermeture);
+    if (status.fermeture) return;
 
     if (!status.today.length) {
       const off = document.createElement('p');
@@ -363,11 +541,56 @@ document.addEventListener('DOMContentLoaded', () => {
     // Ligne du jour dans les horaires
     document.querySelectorAll('.schedule-row').forEach(row => {
       const days = (row.dataset.days || '').split(',').map(Number);
-      row.classList.toggle('is-today', days.includes(status.day));
+      const estFermeture = row.id === 'contact-closure';
+      row.classList.toggle('is-today', status.fermeture ? estFermeture : days.includes(status.day));
     });
   };
   updateShopStatus();
   setInterval(updateShopStatus, 60000);
+
+  // Prévient deux semaines avant, puis pendant la fermeture
+  const showClosureNotice = () => {
+    const next = fermetures.find(f => f.au >= todayISO && f.du <= addDays(todayISO, 14));
+    if (!next) return;
+    const memeMois = next.du.slice(0, 7) === next.au.slice(0, 7);
+    const debut = memeMois ? longDate(next.du).split('\u00a0')[0] : longDate(next.du);
+    const dates = next.du === next.au ? `le ${longDate(next.du)}` : `du ${debut} au ${longDate(next.au)}`;
+
+    const hero = document.getElementById('hero-closure');
+    if (hero) {
+      const enCours = next.du <= todayISO;
+      const motif = next.motif || 'Fermeture exceptionnelle';
+      hero.querySelector('span').textContent = enCours ? `${motif} ${dates}` : `Fermé ${dates}${next.motif ? `, ${next.motif.charAt(0).toLowerCase()}${next.motif.slice(1)}` : ''}`;
+      hero.hidden = false;
+    }
+    const row = document.getElementById('contact-closure');
+    if (row) {
+      const dt = row.querySelector('dt');
+      dt.textContent = dates.charAt(0).toUpperCase() + dates.slice(1);
+      if (next.motif) dt.append(make('span', '', next.motif));
+      row.hidden = false;
+    }
+  };
+
+  // Même information pour Google, au format prévu pour les fermetures exceptionnelles
+  const addClosuresToStructuredData = () => {
+    const script = document.querySelector('script[type="application/ld+json"]');
+    const aVenir = fermetures.filter(f => f.au >= todayISO);
+    if (!script || !aVenir.length) return;
+    const data = JSON.parse(script.textContent);
+    data.openingHoursSpecification.push(...aVenir.map(f => ({
+      '@type': 'OpeningHoursSpecification', opens: '00:00', closes: '00:00', validFrom: f.du, validThrough: f.au
+    })));
+    script.textContent = JSON.stringify(data);
+  };
+
+  contenuPublie.then(contenu => {
+    if (!contenu?.fermetures.length) return;
+    fermetures = contenu.fermetures;
+    updateShopStatus();
+    showClosureNotice();
+    addClosuresToStructuredData();
+  });
 
   // =======================================================
   // 9. Conseils de saison : saison du jour ouverte d'office,

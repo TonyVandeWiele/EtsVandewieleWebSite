@@ -21,7 +21,7 @@
       scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: 0.6 }
     });
     tl.to('.hero > picture', { yPercent: 18, ease: 'none' }, 0)
-      .to('.hero-inner', { y: -60, autoAlpha: 0.15, ease: 'none' }, 0);
+      .to('.hero-inner', { y: -60, ease: 'none' }, 0);
   }
 
   // =======================================================

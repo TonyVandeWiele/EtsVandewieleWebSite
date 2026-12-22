@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr-BE">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Gestion du site – Van de Wiele</title>
+  <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" defer></script>
+</head>
+<body>
+  <header class="entete">
+    <div class="cadre entete-ligne">
+      <img src="/images/logo-vdw.avif" width="285" height="73" alt="Van de Wiele" class="logo">
+      <nav aria-label="Liens">
+        <a href="/" target="_blank" rel="noopener">Voir le site</a>
+        <a href="/cdn-cgi/access/logout">Se déconnecter</a>
+      </nav>
+    </div>
+
+    <div class="cadre pancarte" id="pancarte" hidden>
+      <div>
+        <h1 id="jour"></h1>
+        <p id="etat-jour"></p>
+        <p id="detail-jour"></p>
+      </div>
+      <button type="button" id="fermer-aujourdhui">Fermer aujourd'hui</button>
+    </div>
+  </header>
+
+  <nav class="onglets" id="onglets" aria-label="Que voulez-vous changer ?" hidden>
+    <div class="cadre">
+      <a href="#fermetures">Fermetures</a>
+      <a href="#promotions">Promotions</a>
+      <a href="#annonce">Annonce</a>
+    </div>
+  </nav>
+
+  <main class="cadre">
+    <p id="chargement">Chargement…</p>
+
+    <section id="vue-fermetures" aria-labelledby="t-fermetures" hidden>
+      <h2 id="t-fermetures">Quand êtes-vous fermé ?</h2>
+      <p class="aide">Touchez un jour dans le calendrier. Pour des congés, touchez le premier jour, puis le dernier.</p>
+
+      <div class="deux-colonnes">
+        <div class="calendrier">
+          <div class="mois">
+            <button type="button" id="mois-avant" aria-label="Mois précédent">‹</button>
+            <h3 id="mois-titre" aria-live="polite"></h3>
+            <button type="button" id="mois-apres" aria-label="Mois suivant">›</button>
+          </div>
+          <div class="semaine" aria-hidden="true">
+            <span>lun</span><span>mar</span><span>mer</span><span>jeu</span><span>ven</span><span>sam</span><span>dim</span>
+          </div>
+          <div class="jours" id="jours"></div>
+          <ul class="legende">
+            <li><i class="pastille ferme"></i> Fermeture prévue</li>
+            <li><i class="pastille repos"></i> Fermé chaque semaine</li>
+          </ul>
+        </div>
+
+        <div>
+          <form class="choix" id="choix" hidden>
+            <h3 id="choix-titre"></h3>
+            <p class="aide" id="choix-aide"></p>
+            <label for="motif">Raison, visible par les clients <span class="option">facultatif</span></label>
+            <input type="text" id="motif" maxlength="80">
+            <div class="idees" id="idees">
+              <button type="button">Congé annuel</button>
+              <button type="button">Jour férié</button>
+              <button type="button">Fermeture exceptionnelle</button>
+            </div>
+            <div class="actions">
+              <button type="submit" class="principal" id="choix-valider"></button>
+              <button type="button" id="choix-annuler">Annuler</button>
+              <button type="button" class="danger" id="choix-supprimer">Supprimer</button>
+            </div>
+          </form>
+
+          <h3>Fermetures prévues</h3>
+          <ul class="lignes" id="fermetures-liste"></ul>
+          <p class="aide" id="fermetures-vide">Aucune pour le moment.</p>
+          <p class="aide">Pensez aussi à les indiquer sur votre fiche Google : le site ne peut pas le faire pour vous.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="vue-promotions" aria-labelledby="t-promotions" hidden>
+      <div class="titre-action">
+        <h2 id="t-promotions">Vos promotions</h2>
+        <button type="button" class="principal" id="ajout-offre">Ajouter une promotion</button>
+      </div>
+      <p class="aide">Chaque promotion disparaît toute seule du site après son dernier jour.</p>
+      <ul class="offres" id="offres-liste"></ul>
+      <p class="aide" id="offres-vide">Aucune promotion. Le site propose le catalogue STIHL à la place.</p>
+    </section>
+
+    <section id="vue-annonce" aria-labelledby="t-annonce" hidden>
+      <h2 id="t-annonce">L'annonce en bas de l'écran</h2>
+      <p class="aide">Un petit message qui apparaît quand on fait défiler le site sur ordinateur. Il mène aux promotions.</p>
+      <div class="deux-colonnes">
+        <form class="champs" id="annonce-form" novalidate>
+          <label class="case"><input type="checkbox" id="n-active"> Afficher l'annonce</label>
+          <label>Message <input type="text" id="n-texte" maxlength="60"></label>
+          <label>Dernier jour <span class="option">facultatif</span> <input type="date" id="n-au"></label>
+          <p class="erreur-champ" id="n-erreur" role="alert"></p>
+          <div class="actions"><button type="submit" class="principal" id="n-publier">Mettre en ligne</button></div>
+        </form>
+        <div>
+          <h3>Aperçu</h3>
+          <div class="apercu-annonce" id="apercu-annonce">
+            <strong>Offre STIHL du moment</strong>
+            <span id="apercu-texte"></span>
+          </div>
+          <p class="aide" id="apercu-etat"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="barre" id="barre" hidden>
+    <div class="cadre">
+      <div id="message" role="status" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" id="barre-annuler">Annuler</button>
+        <button type="button" class="principal" id="barre-reessayer">Réessayer</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="fiche" aria-labelledby="fiche-titre">
+    <form id="fiche-form" novalidate>
+      <header class="fiche-entete">
+        <h2 id="fiche-titre"></h2>
+        <button type="button" id="fiche-fermer">Annuler</button>
+      </header>
+
+      <div class="fiche-corps">
+        <div class="photo">
+          <img id="photo" alt="" hidden>
+          <label class="bouton-photo"><span id="photo-texte">Ajouter une photo</span>
+            <input type="file" accept="image/*" id="photo-fichier"></label>
+          <p id="photo-etat" role="status"></p>
+        </div>
+
+        <div class="champs">
+          <label>Titre <input type="text" name="titre" maxlength="90" placeholder="Tondeuse RMA 448 en action"></label>
+          <label>Explication <textarea name="texte" maxlength="300" rows="3" placeholder="Ce que le client doit savoir, en une ou deux phrases."></textarea></label>
+          <div class="paire">
+            <label>Prix <input type="text" name="prix" maxlength="20" placeholder="499 €"></label>
+            <label>Ancien prix, barré <input type="text" name="ancienPrix" maxlength="20" placeholder="598 €"></label>
+          </div>
+          <div class="paire">
+            <label>Premier jour <input type="date" name="du"></label>
+            <label>Dernier jour <input type="date" name="au"></label>
+          </div>
+          <p class="aide">Sans dernier jour, la promotion reste affichée jusqu'à ce que vous la supprimiez.</p>
+          <label>Lien vers la page STIHL <span class="option">facultatif</span>
+            <input type="text" inputmode="url" name="lien" maxlength="500" placeholder="www.stihl.be/…"></label>
+
+          <details>
+            <summary>Plus de réglages</summary>
+            <div class="champs">
+              <label>Texte du lien <input type="text" name="lienTexte" maxlength="40" placeholder="En savoir plus"></label>
+              <label>Étiquette sur la photo <input type="text" name="etiquette" maxlength="30" placeholder="Batterie offerte"></label>
+              <label>Ce que comprend le prix <input type="text" name="prixDetail" maxlength="80" placeholder="taille-haie + batterie"></label>
+              <label>Points forts <span class="option">un par ligne, 4 au maximum</span>
+                <textarea name="points" rows="4"></textarea></label>
+              <label>Description de la photo <span class="option">lue aux personnes malvoyantes</span>
+                <input type="text" name="imageAlt" maxlength="150"></label>
+              <label class="case"><input type="checkbox" name="produitSeul"> La photo montre une machine sur fond blanc</label>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <footer class="fiche-pied">
+        <p id="fiche-erreur" role="alert"></p>
+        <button type="button" class="danger" id="fiche-supprimer">Supprimer</button>
+        <button type="submit" class="principal" id="fiche-valider">Mettre en ligne</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>
