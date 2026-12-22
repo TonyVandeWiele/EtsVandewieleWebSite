@@ -601,13 +601,14 @@ document.addEventListener('DOMContentLoaded', () => {
       return `du ${debut} au ${longDate(au)}`;
     };
 
+    // Pancarte : seulement ce qui est à venir, le haut de la carte dit déjà tout sur aujourd'hui
     const hero = document.getElementById('hero-closure');
-    if (hero) {
-      const x = prochaines[0];
+    const x = prochaines.find(p => p.du > todayISO);
+    if (hero && x) {
       const dates = datesOf(x);
       const motif = x.motif ? ` (${x.motif})` : '';
       hero.querySelector('span').textContent = x.slots.length ? `${capital(dates)}\u00a0: ${hoursText(x.slots)}${motif}`
-        : `Fermé ${x.du === x.au && x.du === todayISO ? "aujourd'hui" : dates}${motif}`;
+        : `Fermé ${dates}${motif}`;
       hero.hidden = false;
     }
 
