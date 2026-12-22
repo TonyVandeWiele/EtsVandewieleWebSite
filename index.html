@@ -109,7 +109,7 @@
     }
   </style>
 
-  <link rel="stylesheet" href="css/style.css?v=20261222">
+  <link rel="stylesheet" href="css/style.css?v=20261222b">
 
   <script type="application/ld+json">
     {
@@ -207,6 +207,7 @@
   <a href="#contenu" class="skip-link">Aller au contenu</a>
 
   <header id="header" class="site-header">
+    <p class="site-message" id="site-message" hidden></p>
     <div class="topbar">
       <div class="container topbar-inner">
         <p class="topbar-dealer">
@@ -291,11 +292,14 @@
         </div>
 
         <aside class="shop-sign" aria-label="Horaires et accès au magasin">
+          <div class="shop-sign-head">
           <p class="shop-sign-label" id="hero-day">Nos horaires</p>
           <p class="shop-sign-state" id="hero-state">Mardi – samedi</p>
           <p class="shop-sign-detail" id="hero-status-detail">Du mardi au vendredi 9:00–12:00 et 13:00–18:30,
             le samedi jusqu'à 16:00.</p>
-          <div class="day-bar" id="hero-daybar" hidden aria-hidden="true"></div>
+          </div>
+          <div class="week" id="hero-week" role="group" aria-label="Horaires des 7 prochains jours" hidden></div>
+          <div class="day-bar" id="hero-daybar" hidden></div>
           <ul class="shop-sign-list">
             <li id="hero-closure" hidden>
               <svg class="icon" viewBox="0 0 448 512" aria-hidden="true"><use href="#s-calendar"></use></svg>
@@ -745,7 +749,6 @@
                   <span class="news-title">Révision d'hiver</span>
                   <span class="news-text">Nettoyage, graissage, vidange&nbsp;: profitez de l'hiver pour faire réviser
                     tondeuses, robots et tracteurs.</span>
-                  <a href="tel:+3269866047" class="tip-call">Réserver ma révision</a>
                 </span>
               </div>
               <div class="news-item">
@@ -1194,7 +1197,7 @@
 
             <div class="schedule">
               <p class="schedule-title"><svg class="icon" viewBox="0 0 512 512" aria-hidden="true"><use href="#r-clock"></use></svg> Horaires</p>
-              <dl>
+              <dl id="contact-schedule">
                 <div class="schedule-row" data-days="2,3,4,5">
                   <dt>Mardi – vendredi</dt>
                   <dd>09:00–12:00 · 13:00–18:30</dd>
@@ -1205,10 +1208,6 @@
                 </div>
                 <div class="schedule-row" data-days="0,1">
                   <dt>Dimanche &amp; lundi</dt>
-                  <dd class="schedule-closed">Fermé</dd>
-                </div>
-                <div class="schedule-row" id="contact-closure" hidden>
-                  <dt></dt>
                   <dd class="schedule-closed">Fermé</dd>
                 </div>
               </dl>
@@ -1331,7 +1330,7 @@
     <button type="button" class="toast-close" aria-label="Fermer la notification"><svg class="icon" viewBox="0 0 384 512" aria-hidden="true"><use href="#s-xmark"></use></svg></button>
   </div>
 
-  <script src="js/script.js?v=20261222" defer></script>
+  <script src="js/script.js?v=20261222b" defer></script>
   <script src="js/vendor/gsap.min.js?v=3.13.0" defer></script>
   <script src="js/vendor/ScrollTrigger.min.js?v=3.13.0" defer></script>
   <script src="js/motion.js?v=20261222" defer></script>

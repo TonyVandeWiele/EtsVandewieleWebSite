@@ -408,9 +408,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const fmt = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 
-  // Fermetures exceptionnelles publiées depuis /admin : { du, au, motif }, bornes incluses
+  // Publié depuis /admin. Fermetures : { du, au, motif }, bornes incluses.
+  // Horaires spéciaux d'un jour : { jour, plages: [["09:00", "12:00"], …], motif }
   let fermetures = [];
+  let horaires = [];
+  const enMinutes = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
   const fermetureDu = (iso) => fermetures.find(f => iso >= f.du && iso <= f.au);
+  const horaireDu = (iso) => horaires.find(h => h.jour === iso);
+  const dayOf = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
+  const slotsOf = (iso) => {
+    if (fermetureDu(iso)) return [];
+    const special = horaireDu(iso);
+    return special ? special.plages.map(p => p.map(enMinutes)) : SCHEDULE[dayOf(iso)];
+  };
+  const hoursText = (slots) => slots.map(([s, e]) => `${fmt(s)}–${fmt(e)}`).join(' · ');
   const addDays = (iso, n) => {
     const d = new Date(`${iso}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + n);
@@ -420,6 +431,7 @@ document.addEventListener('DOMContentLoaded', () => {
     .toLocaleDateString('fr-BE', { day: 'numeric', month: 'long', timeZone: 'UTC' })
     .replace(/^1 /, '1er ')
     .replace(' ', '\u00a0');
+  const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   // Heure belge, quel que soit le fuseau du visiteur
   const belgianNow = () => {
@@ -439,10 +451,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const computeStatus = () => {
     const { day, minutes } = belgianNow();
     const iso = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
-    const fermeture = fermetureDu(iso);
-    const today = fermeture ? [] : SCHEDULE[day];
+    const today = slotsOf(iso);
     const slot = today.find(([s, e]) => minutes >= s && minutes < e);
-    const base = { day, minutes, today, fermeture };
+    const base = { iso, day, minutes };
 
     if (slot) {
       return { ...base, open: true, short: `jusqu'à ${fmt(slot[1])}` };
@@ -454,11 +465,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     for (let i = 1; i <= 120; i++) {
-      const d = (day + i) % 7;
       const date = addDays(iso, i);
-      if (SCHEDULE[d].length && !fermetureDu(date)) {
-        const when = i === 1 ? 'demain' : i < 7 ? DAY_NAMES[d] : `le ${longDate(date)}`;
-        return { ...base, open: false, short: `rouvre ${when} à ${fmt(SCHEDULE[d][0][0])}` };
+      const slots = slotsOf(date);
+      if (slots.length) {
+        const when = i === 1 ? 'demain' : i < 7 ? DAY_NAMES[dayOf(date)] : `le ${longDate(date)}`;
+        return { ...base, open: false, short: `rouvre ${when} à ${fmt(slots[0][0])}` };
       }
     }
     return { ...base, open: false, short: '' };
@@ -476,47 +487,72 @@ document.addEventListener('DOMContentLoaded', () => {
   // Frise de la journée : plages d'ouverture + repère « maintenant » (de 8:00 à 19:30)
   const DAY_START = 480;
   const DAY_END = 1170;
-  const pct = (min) => `${((min - DAY_START) / (DAY_END - DAY_START)) * 100}%`;
+  const pct = (min) => `${((Math.min(Math.max(min, DAY_START), DAY_END) - DAY_START) / (DAY_END - DAY_START)) * 100}%`;
 
-  const renderDayBar = (bar, status) => {
+  // Jour choisi dans la semaine de la pancarte ; null = aujourd'hui
+  let chosenDay = null;
+
+  const renderDayBar = (status) => {
+    const bar = document.getElementById('hero-daybar');
     if (!bar) return;
+    const iso = chosenDay || status.iso;
+    const isToday = iso === status.iso;
+    const slots = slotsOf(iso);
     bar.hidden = false;
     bar.replaceChildren();
 
-    // Fermeture exceptionnelle : la ligne « du … au … » de la pancarte le dit déjà
-    bar.hidden = Boolean(status.fermeture);
-    if (status.fermeture) return;
-
-    if (!status.today.length) {
-      const off = document.createElement('p');
-      off.className = 'day-bar-off';
-      off.textContent = 'Fermé toute la journée';
-      bar.appendChild(off);
-      return;
+    if (slots.length) {
+      const track = make('div', 'day-bar-track');
+      track.setAttribute('aria-hidden', 'true');
+      slots.forEach(([s, e]) => {
+        const seg = make('span', 'day-bar-slot');
+        if (isToday && status.minutes >= e) seg.classList.add('is-past');
+        seg.style.left = pct(s);
+        seg.style.width = `calc(${pct(e)} - ${pct(s)})`;
+        track.appendChild(seg);
+      });
+      if (isToday && status.minutes > DAY_START && status.minutes < DAY_END) {
+        const now = make('span', 'day-bar-now');
+        now.style.left = pct(status.minutes);
+        track.appendChild(now);
+      }
+      bar.appendChild(track);
     }
 
-    const track = document.createElement('div');
-    track.className = 'day-bar-track';
-    status.today.forEach(([s, e]) => {
-      const seg = document.createElement('span');
-      seg.className = 'day-bar-slot';
-      if (status.minutes >= e) seg.classList.add('is-past');
-      seg.style.left = pct(s);
-      seg.style.width = `calc(${pct(e)} - ${pct(s)})`;
-      track.appendChild(seg);
+    const name = isToday ? "Aujourd'hui" : `${capital(DAY_NAMES[dayOf(iso)])} ${longDate(iso)}`;
+    bar.appendChild(make('p', 'day-bar-labels', `${name}\u00a0: ${slots.length ? hoursText(slots) : 'fermé'}`));
+  };
+
+  // Les 7 prochains jours : toucher un jour montre ses heures dans la frise
+  const renderWeek = (status) => {
+    const week = document.getElementById('hero-week');
+    if (!week) return;
+    const days = Array.from({ length: 7 }, (_, i) => addDays(status.iso, i));
+    if (!days.includes(chosenDay)) chosenDay = null;
+    const key = JSON.stringify([days[0], fermetures, horaires]);
+    // Mise à jour chaque minute : ne pas recréer les boutons, le focus clavier serait perdu
+    if (week.dataset.key !== key) {
+      week.dataset.key = key;
+      week.replaceChildren(...days.map(iso => {
+        const slots = slotsOf(iso);
+        const special = fermetureDu(iso) || horaireDu(iso);
+        const btn = make('button', `week-day${slots.length ? '' : ' is-off'}${special ? ' is-special' : ''}`);
+        btn.type = 'button';
+        btn.dataset.day = iso;
+        const name = DAY_NAMES[dayOf(iso)];
+        btn.setAttribute('aria-label', `${capital(name)} ${longDate(iso)} : ${slots.length ? hoursText(slots) : 'fermé'}`);
+        btn.append(make('span', 'week-name', name.slice(0, 3)), make('span', 'week-date', String(Number(iso.slice(8)))), make('span', 'week-mark'));
+        btn.addEventListener('click', () => {
+          chosenDay = iso;
+          updateShopStatus();
+        });
+        return btn;
+      }));
+      week.hidden = false;
+    }
+    week.querySelectorAll('.week-day').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.day === (chosenDay || status.iso)));
     });
-    if (status.minutes > DAY_START && status.minutes < DAY_END) {
-      const now = document.createElement('span');
-      now.className = 'day-bar-now';
-      now.style.left = pct(status.minutes);
-      track.appendChild(now);
-    }
-    bar.appendChild(track);
-
-    const labels = document.createElement('p');
-    labels.className = 'day-bar-labels';
-    labels.textContent = status.today.map(([s, e]) => `${fmt(s)}–${fmt(e)}`).join('  ·  ');
-    bar.appendChild(labels);
   };
 
   const updateShopStatus = () => {
@@ -531,65 +567,95 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('hero-day').textContent = `Aujourd'hui, ${dayName}`;
       document.getElementById('hero-state').textContent = status.open ? 'Ouvert' : 'Fermé';
       const detail = document.getElementById('hero-status-detail');
-      if (detail) detail.textContent = status.short ? `${status.short.charAt(0).toUpperCase()}${status.short.slice(1)}` : '';
-      renderDayBar(document.getElementById('hero-daybar'), status);
+      if (detail) detail.textContent = capital(status.short);
+      renderWeek(status);
+      renderDayBar(status);
     }
 
     fillBadge(document.getElementById('shop-status-badge'), status);
     fillBadge(document.getElementById('shop-status'), status);
 
-    // Ligne du jour dans les horaires
+    // Ligne du jour dans les horaires ; une exception remplace la ligne habituelle
+    const exception = fermetureDu(status.iso) || horaireDu(status.iso);
     document.querySelectorAll('.schedule-row').forEach(row => {
-      const days = (row.dataset.days || '').split(',').map(Number);
-      const estFermeture = row.id === 'contact-closure';
-      row.classList.toggle('is-today', status.fermeture ? estFermeture : days.includes(status.day));
+      const { days, from, until } = row.dataset;
+      row.classList.toggle('is-today', from
+        ? status.iso >= from && status.iso <= until
+        : !exception && days.split(',').map(Number).includes(status.day));
     });
   };
   updateShopStatus();
   setInterval(updateShopStatus, 60000);
 
-  // Prévient deux semaines avant, puis pendant la fermeture
-  const showClosureNotice = () => {
-    const next = fermetures.find(f => f.au >= todayISO && f.du <= addDays(todayISO, 14));
-    if (!next) return;
-    const memeMois = next.du.slice(0, 7) === next.au.slice(0, 7);
-    const debut = memeMois ? longDate(next.du).split('\u00a0')[0] : longDate(next.du);
-    const dates = next.du === next.au ? `le ${longDate(next.du)}` : `du ${debut} au ${longDate(next.au)}`;
+  // Exceptions des deux prochaines semaines, y compris celle en cours, dans l'ordre
+  const showExceptions = () => {
+    const prochaines = [
+      ...fermetures.map(f => ({ ...f, slots: [] })),
+      ...horaires.filter(h => !fermetureDu(h.jour)).map(h => ({ du: h.jour, au: h.jour, motif: h.motif, slots: slotsOf(h.jour) }))
+    ].filter(x => x.au >= todayISO && x.du <= addDays(todayISO, 14)).sort((a, b) => a.du.localeCompare(b.du));
+    if (!prochaines.length) return;
+
+    const datesOf = ({ du, au }) => {
+      if (du === au) return `${DAY_NAMES[dayOf(du)]} ${longDate(du)}`;
+      const debut = du.slice(0, 7) === au.slice(0, 7) ? longDate(du).split('\u00a0')[0] : longDate(du);
+      return `du ${debut} au ${longDate(au)}`;
+    };
 
     const hero = document.getElementById('hero-closure');
     if (hero) {
-      const enCours = next.du <= todayISO;
-      const motif = next.motif || 'Fermeture exceptionnelle';
-      hero.querySelector('span').textContent = enCours ? `${motif} ${dates}` : `Fermé ${dates}${next.motif ? `, ${next.motif.charAt(0).toLowerCase()}${next.motif.slice(1)}` : ''}`;
+      const x = prochaines[0];
+      const dates = datesOf(x);
+      const motif = x.motif ? ` (${x.motif})` : '';
+      hero.querySelector('span').textContent = x.slots.length ? `${capital(dates)}\u00a0: ${hoursText(x.slots)}${motif}`
+        : `Fermé ${x.du === x.au && x.du === todayISO ? "aujourd'hui" : dates}${motif}`;
       hero.hidden = false;
     }
-    const row = document.getElementById('contact-closure');
-    if (row) {
-      const dt = row.querySelector('dt');
-      dt.textContent = dates.charAt(0).toUpperCase() + dates.slice(1);
-      if (next.motif) dt.append(make('span', '', next.motif));
-      row.hidden = false;
-    }
+
+    document.getElementById('contact-schedule')?.append(...prochaines.map(x => {
+      const row = make('div', 'schedule-row schedule-exception');
+      row.dataset.from = x.du;
+      row.dataset.until = x.au;
+      const dt = make('dt', '', capital(datesOf(x)));
+      if (x.motif) dt.append(make('span', '', x.motif));
+      row.append(dt, make('dd', x.slots.length ? '' : 'schedule-closed', x.slots.length ? hoursText(x.slots) : 'Fermé'));
+      return row;
+    }));
   };
 
-  // Même information pour Google, au format prévu pour les fermetures exceptionnelles
-  const addClosuresToStructuredData = () => {
+  // Même information pour Google, au format prévu pour les horaires exceptionnels
+  const addExceptionsToStructuredData = () => {
     const script = document.querySelector('script[type="application/ld+json"]');
-    const aVenir = fermetures.filter(f => f.au >= todayISO);
-    if (!script || !aVenir.length) return;
+    const spec = (opens, closes, validFrom, validThrough) => (
+      { '@type': 'OpeningHoursSpecification', opens, closes, validFrom, validThrough });
+    const exceptions = [
+      ...fermetures.filter(f => f.au >= todayISO).map(f => spec('00:00', '00:00', f.du, f.au)),
+      ...horaires.filter(h => h.jour >= todayISO && !fermetureDu(h.jour))
+        .flatMap(h => h.plages.map(([s, e]) => spec(s, e, h.jour, h.jour)))
+    ];
+    if (!script || !exceptions.length) return;
     const data = JSON.parse(script.textContent);
-    data.openingHoursSpecification.push(...aVenir.map(f => ({
-      '@type': 'OpeningHoursSpecification', opens: '00:00', closes: '00:00', validFrom: f.du, validThrough: f.au
-    })));
+    data.openingHoursSpecification.push(...exceptions);
     script.textContent = JSON.stringify(data);
   };
 
   contenuPublie.then(contenu => {
-    if (!contenu?.fermetures.length) return;
-    fermetures = contenu.fermetures;
-    updateShopStatus();
-    showClosureNotice();
-    addClosuresToStructuredData();
+    if (!contenu) return;
+    ({ fermetures, horaires = [] } = contenu);
+    if (fermetures.length || horaires.length) {
+      showExceptions();
+      updateShopStatus();
+      addExceptionsToStructuredData();
+    }
+
+    // Message général, tout en haut : sa hauteur décale le reste de la page (--message-h)
+    const bandeau = document.getElementById('site-message');
+    if (bandeau && contenu.message?.actif && enPeriode('', contenu.message.au)) {
+      bandeau.textContent = contenu.message.texte.replace(/ (?=[:;!?€»])/g, '\u00a0');
+      bandeau.hidden = false;
+      const mesurer = () => document.documentElement.style.setProperty('--message-h', `${bandeau.offsetHeight}px`);
+      mesurer();
+      new ResizeObserver(mesurer).observe(bandeau);
+    }
   });
 
   // =======================================================

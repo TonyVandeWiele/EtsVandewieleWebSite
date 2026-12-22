@@ -82,6 +82,8 @@
 
   --topbar-h: 40px;
   --nav-h: 88px;
+  --message-h: 0px;           /* hauteur du message général, mesurée par js/script.js */
+  --top-h: calc(var(--message-h) + var(--topbar-h));
   --header-h: var(--nav-h);   /* hauteur visible une fois la page défilée */
 }
 
@@ -323,9 +325,26 @@ header,
   transition: transform 320ms var(--ease-out);
 }
 
-/* Au scroll, l'en-tête remonte de la hauteur de la barre d'infos : seule la barre principale reste */
+/* Au scroll, l'en-tête remonte de la hauteur du message et de la barre d'infos : seule la barre principale reste */
 .site-header.scrolled {
-  transform: translateY(calc(-1 * var(--topbar-h)));
+  transform: translateY(calc(-1 * var(--top-h)));
+}
+
+/* --- Message général (admin, onglet Messages) --- */
+.site-message {
+  padding: 0.65rem clamp(1rem, 4vw, 2rem);
+  background: var(--orange);
+  color: var(--char);
+  font-size: var(--fs-base);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.site-message[hidden] {
+  display: none;
 }
 
 /* --- Barre d'infos --- */
@@ -645,7 +664,7 @@ header nav {
   display: flex;
   align-items: flex-end;
   min-height: 100svh;
-  padding: calc(var(--topbar-h) + var(--nav-h) + var(--space-5)) 0 clamp(3rem, 7vh, 5.5rem);
+  padding: calc(var(--top-h) + var(--nav-h) + var(--space-5)) 0 clamp(3rem, 7vh, 5.5rem);
   color: var(--on-dark);
   background: var(--char-deep);
   overflow: hidden;
@@ -768,17 +787,32 @@ header nav {
 .shop-sign {
   padding: var(--space-3);
   border-radius: var(--r-lg);
-  background: rgba(255, 255, 255, 0.97);
+  background: #fff;
   color: var(--ink);
-  box-shadow: var(--shadow-2);
-  border-top: 5px solid var(--orange);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25), 0 28px 56px -14px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+/* Haut de la pancarte : anthracite du site, seul le mot Ouvert/Fermé prend une couleur */
+.shop-sign-head {
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+  padding: var(--space-3);
+  background: var(--mow-stripes), var(--char);
+  color: #fff;
+}
+
+.shop-sign.is-open .shop-sign-state {
+  color: #7EDB92;
+}
+
+.shop-sign.is-closed .shop-sign-state {
+  color: var(--orange);
 }
 
 /* Pancarte de porte : jour, grand mot Ouvert/Fermé, frise de la journée */
 .shop-sign-label {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--ink-muted);
 }
 
 .shop-sign-state {
@@ -788,21 +822,84 @@ header nav {
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.04em;
-  color: var(--char);
-}
-
-.shop-sign.is-open .shop-sign-state {
-  color: #1E7B34;
-}
-
-.shop-sign.is-closed .shop-sign-state {
-  color: #B3261E;
 }
 
 .shop-sign-detail {
   margin-top: 0.4rem;
   font-weight: 600;
+}
+
+/* Les 7 prochains jours */
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: var(--space-2) -0.4rem 0;
+}
+
+.week[hidden] {
+  display: none;
+}
+
+.week-day {
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+  min-height: 60px;
+  padding: 0.35rem 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
   color: var(--ink);
+  font: inherit;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.week-day:hover {
+  background: var(--paper);
+}
+
+.week-day[aria-pressed="true"] {
+  background: var(--char);
+  color: var(--on-dark);
+}
+
+.week-name {
+  font-size: var(--fs-xs);
+}
+
+.week-date {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trait plein : ouvert. Demi-trait : horaires spéciaux. Rien : fermé. */
+.week-mark {
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--orange);
+}
+
+.week-day.is-special .week-mark {
+  width: 9px;
+}
+
+.week-day.is-off .week-mark {
+  background: none;
+}
+
+.week-day.is-off:not([aria-pressed="true"]) {
+  color: #6B6B68;
+}
+
+.week-day.is-off .week-date {
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.week-day.is-off.is-special:not([aria-pressed="true"]) {
+  color: #B3261E;
 }
 
 .day-bar {
@@ -845,16 +942,6 @@ header nav {
   font-weight: 600;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
-  white-space: pre;
-}
-
-.day-bar-off {
-  padding: 0.45rem 0.7rem;
-  border-radius: 6px;
-  background: var(--paper);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--ink-muted);
 }
 
 .shop-sign-list {
@@ -2758,27 +2845,22 @@ a.news-item:hover .news-more::after {
   font-weight: 700;
 }
 
-/* Fermeture exceptionnelle : une ligne d'horaire comme les autres */
+/* Fermetures et horaires spéciaux : des lignes d'horaire comme les autres */
 #hero-closure span {
   font-weight: 600;
 }
 
-.shop-sign-list li[hidden],
-.schedule-row[hidden] {
+.shop-sign-list li[hidden] {
   display: none;
 }
 
-#contact-closure {
-  margin-top: 0.4rem;
-}
-
-#contact-closure dt span {
+.schedule-exception dt span {
   display: block;
   font-weight: 400;
   color: var(--on-dark-muted);
 }
 
-#contact-closure dt {
+.schedule-exception dt {
   color: var(--on-dark);
 }
 
@@ -2793,14 +2875,6 @@ a.news-item:hover .news-more::after {
 
 .contact-call + .contact-route {
   margin-top: 0.75rem;
-}
-
-.tip-call {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--orange-ink);
-  font-weight: 700;
 }
 
 .contact-route {
@@ -3191,7 +3265,7 @@ body:has(.promo-toast.show) .back-to-top {
     flex-direction: column;
     align-items: stretch;
     gap: 0;
-    max-height: calc(100dvh - var(--nav-h) - var(--topbar-h));
+    max-height: calc(100dvh - var(--nav-h) - var(--top-h));
     overflow-y: auto;
     padding: var(--space-2) clamp(1rem, 4vw, 2rem) var(--space-4);
     background: var(--surface);
@@ -3390,7 +3464,7 @@ body:has(.promo-toast.show) .back-to-top {
 
   .hero {
     align-items: flex-start;
-    padding-top: calc(var(--topbar-h) + var(--nav-h) + 1.25rem);
+    padding-top: calc(var(--top-h) + var(--nav-h) + 1.25rem);
   }
 
   .hero-inner {

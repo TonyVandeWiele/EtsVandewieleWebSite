@@ -2,7 +2,9 @@ const $ = (id) => document.getElementById(id);
 
 const MAX_OFFRES = 6;
 const LARGEUR_PHOTO = 1200;
-const REPOS = [0, 1]; // dimanche et lundi, comme SCHEDULE dans js/script.js
+// Semaine habituelle, comme SCHEDULE dans js/script.js. 0 = dimanche … 6 = samedi.
+const JOURNEE = [['09:00', '12:00'], ['13:00', '18:30']];
+const SEMAINE = [[], [], JOURNEE, JOURNEE, JOURNEE, JOURNEE, [['09:00', '12:00'], ['13:00', '16:00']]];
 const SESSION_FINIE = 'Vous avez été déconnecté. Ouvrez /admin dans un nouvel onglet pour vous reconnecter, puis revenez publier ici : rien n\'est perdu.';
 
 let publie = null;   // ce qui est sur le site
@@ -42,6 +44,9 @@ const periode = ({ du, au }) => {
   return `Du ${debut} au ${jourMois(au)}`;
 };
 const fermetureDu = (iso) => etat.fermetures.find((f) => iso >= f.du && iso <= f.au);
+const horaireDu = (iso) => (fermetureDu(iso) ? undefined : etat.horaires.find((h) => h.jour === iso));
+const semaineDu = (iso) => SEMAINE[enDate(iso).getUTCDay()];
+const ecrireHeures = (plages) => plages.map((p) => p.map((h) => h.replace(/^0/, '')).join(' à ')).join(' et de ');
 
 // ---------- Serveur ----------
 async function appeler(url, options = {}) {
@@ -65,7 +70,7 @@ const afficherTout = () => {
   afficherCalendrier();
   afficherFermetures();
   afficherOffres();
-  afficherAnnonce();
+  Object.values(MESSAGES).forEach((m) => m.afficher());
 };
 
 let minuterie = 0;
@@ -89,7 +94,7 @@ const enLigne = () => JSON.stringify(etat) === JSON.stringify(publie);
 const revenirA = (ancien) => {
   etat = copie(ancien);
   fermerChoix();
-  remplirAnnonce();
+  Object.values(MESSAGES).forEach((m) => m.remplir());
   afficherTout();
 };
 
@@ -126,11 +131,11 @@ async function publier(texte) {
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (etat && (!enLigne() || choixModifie() || annonceModifiee() || fiche.open)) e.preventDefault();
+  if (etat && (!enLigne() || choixModifie() || Object.values(MESSAGES).some((m) => m.modifie()) || fiche.open)) e.preventDefault();
 });
 
 // ---------- Onglets ----------
-const VUES = ['fermetures', 'promotions', 'annonce'];
+const VUES = ['horaires', 'promotions', 'messages'];
 const ouvrirVue = () => {
   const vue = VUES.includes(location.hash.slice(1)) ? location.hash.slice(1) : VUES[0];
   VUES.forEach((v) => { $(`vue-${v}`).hidden = v !== vue; });
@@ -142,13 +147,15 @@ const ouvrirVue = () => {
 window.addEventListener('hashchange', () => {
   if (!etat) return;
   // Changer d'onglet ne doit pas faire oublier un travail commencé
-  if (location.hash !== '#fermetures' && choixModifie()) {
-    if (confirm(`Mettre en ligne la fermeture : ${periode(choix).toLowerCase()} ?`)) validerChoix();
-    else { fermerChoix(); afficherCalendrier(); }
+  if (location.hash !== '#horaires' && choixModifie()) {
+    if (!confirm(`Mettre en ligne ce changement : ${periode(choix).toLowerCase()} ?`)) { fermerChoix(); afficherCalendrier(); }
+    else if (!validerChoix()) location.hash = '#horaires';
   }
-  if (location.hash !== '#annonce' && annonceModifiee()) {
-    if (!confirm("Mettre en ligne l'annonce modifiée ?")) remplirAnnonce();
-    else if (!publierAnnonce()) location.hash = '#annonce';
+  if (location.hash !== '#messages') {
+    Object.values(MESSAGES).filter((m) => m.modifie()).forEach((m) => {
+      if (!confirm(`Mettre en ligne ${m.nom} ?`)) m.remplir();
+      else if (!m.publier()) location.hash = '#messages';
+    });
   }
   ouvrirVue();
 });
@@ -157,32 +164,34 @@ window.addEventListener('hashchange', () => {
 function afficherJour() {
   const jour = aujourdhui();
   const fermeture = fermetureDu(jour);
-  const repos = REPOS.includes(enDate(jour).getUTCDay());
+  const special = horaireDu(jour);
+  const plages = fermeture ? [] : special ? special.plages : semaineDu(jour);
   const prochaine = etat.fermetures.filter((f) => f.du > jour).sort((a, b) => a.du.localeCompare(b.du))[0];
 
   $('jour').textContent = `Aujourd'hui, ${jourComplet(jour)}`;
-  $('etat-jour').textContent = fermeture || repos ? 'Fermé' : 'Ouvert';
-  $('etat-jour').className = fermeture || repos ? 'ferme' : 'ouvert';
+  $('etat-jour').textContent = plages.length ? 'Ouvert' : 'Fermé';
+  $('etat-jour').className = plages.length ? 'ouvert' : 'ferme';
   $('detail-jour').textContent = fermeture ? `${fermeture.motif || 'Fermeture'} : ${periode(fermeture).toLowerCase()}`
-    : prochaine ? `Prochaine fermeture : ${periode(prochaine).toLowerCase()}`
-      : repos ? 'Jour de fermeture habituel' : 'Aucune fermeture prévue';
-  $('fermer-aujourdhui').hidden = repos && !fermeture;
-  $('fermer-aujourdhui').textContent = fermeture ? 'Modifier cette fermeture' : "Fermer aujourd'hui";
+    : special ? `Horaires spéciaux : de ${ecrireHeures(plages)}`
+      : prochaine ? `Prochaine fermeture : ${periode(prochaine).toLowerCase()}`
+        : plages.length ? `De ${ecrireHeures(plages)}` : 'Jour de fermeture habituel';
+  $('fermer-aujourdhui').textContent = fermeture || special ? 'Modifier' : plages.length ? "Changer aujourd'hui" : "Ouvrir aujourd'hui";
 }
 
 $('fermer-aujourdhui').addEventListener('click', () => {
   const jour = aujourdhui();
-  location.hash = '#fermetures';
+  location.hash = '#horaires';
   ouvrirVue();
   mois = jour.slice(0, 7);
-  const fermeture = fermetureDu(jour);
-  if (fermeture) modifierFermeture(fermeture);
-  else ouvrirChoix({ du: jour, au: jour });
+  fermerChoix();
+  toucherJour(jour);
 });
 
 // ---------- Fermetures ----------
 let mois = aujourdhui().slice(0, 7);
-let choix = null; // { du, au, origine } : jours choisis ; origine = fermeture en cours de modification
+// { du, au, origine } : jours choisis. origine = la fermeture ou l'horaire spécial que l'on modifie
+let choix = null;
+let depart = '';
 let attendFin = false;
 
 const changerMois = (n) => {
@@ -203,7 +212,8 @@ function afficherCalendrier() {
   const cases = [];
   for (let iso = `${mois}-01`; iso.startsWith(mois); iso = plus(iso, 1)) {
     const semaine = enDate(iso).getUTCDay();
-    const repos = REPOS.includes(semaine);
+    const repos = !SEMAINE[semaine].length;
+    const special = horaireDu(iso);
     const fermeture = fermetureDu(iso);
     const choisi = choix && iso >= choix.du && iso <= choix.au;
     const plage = choisi ? choix : fermeture;
@@ -212,7 +222,8 @@ function afficherCalendrier() {
     b.dataset.jour = iso;
     b.disabled = iso < jour;
     if (iso.endsWith('-01')) b.style.gridColumnStart = ((semaine + 6) % 7) + 1;
-    b.classList.toggle('repos', repos && !plage);
+    b.classList.toggle('repos', repos && !plage && !special);
+    b.classList.toggle('special', Boolean(special) && !choisi);
     b.classList.toggle('ferme', Boolean(fermeture) && !choisi);
     b.classList.toggle('choisi', Boolean(choisi));
     b.classList.toggle('aujourdhui', iso === jour);
@@ -220,7 +231,7 @@ function afficherCalendrier() {
       b.classList.toggle('bord-debut', iso === plage.du || semaine === 1);
       b.classList.toggle('bord-fin', iso === plage.au || semaine === 0);
     }
-    b.setAttribute('aria-label', `${jourComplet(iso)}${fermeture ? ', fermeture prévue' : repos ? ', fermé chaque semaine' : ''}`);
+    b.setAttribute('aria-label', `${jourComplet(iso)}${fermeture ? ', fermeture prévue' : special ? `, ouvert de ${ecrireHeures(special.plages)}` : repos ? ', fermé chaque semaine' : ''}`);
     b.setAttribute('aria-pressed', String(Boolean(choisi)));
     cases.push(b);
   }
@@ -229,7 +240,7 @@ function afficherCalendrier() {
 }
 
 function toucherJour(iso) {
-  if (choix && attendFin && iso !== choix.du) {
+  if (choix && attendFin && iso !== choix.du && typeChoisi() === 'ferme') {
     // Deuxième jour touché : la période est complète, dans un sens ou dans l'autre
     const [du, au] = [choix.du, iso].sort();
     attendFin = false;
@@ -237,24 +248,50 @@ function toucherJour(iso) {
     afficherChoix();
     return;
   }
-  const fermeture = fermetureDu(iso);
-  if (fermeture && fermeture !== choix?.origine) modifierFermeture(fermeture);
-  else ouvrirChoix({ du: iso, au: iso, origine: choix?.origine }, $('motif').value);
+  const existant = fermetureDu(iso) || horaireDu(iso);
+  if (existant && existant !== choix?.origine) {
+    modifierExistant(existant);
+    return;
+  }
+  // Toucher un autre jour pendant une modification déplace ce que l'on modifie
+  if (choix?.origine) choix = { ...choix, du: iso, au: iso };
+  else {
+    choix = { du: iso, au: iso };
+    $('motif').value = '';
+    // Un jour habituellement fermé : on vient sans doute pour l'ouvrir
+    remplirType(semaineDu(iso).length ? 'ferme' : 'horaires', semaineDu(iso).length ? semaineDu(iso) : JOURNEE);
+    depart = '';
+  }
+  attendFin = true;
+  afficherChoix();
 }
 
-const ouvrirChoix = (c, motif = '') => {
-  choix = c;
-  attendFin = true;
-  $('motif').value = motif;
-  afficherChoix();
+const typeChoisi = () => $('choix').elements.type.value;
+const remplirType = (type, plages) => {
+  $('choix').elements.type.value = type;
+  // Une seule plage peut être un matin ou un après-midi
+  const matin = plages.find(([de]) => de < '12:30');
+  const aprem = plages.find(([de]) => de >= '12:30');
+  $('matin').checked = Boolean(matin);
+  $('aprem').checked = Boolean(aprem);
+  [$('matin-de').value, $('matin-a').value] = matin || JOURNEE[0];
+  [$('aprem-de').value, $('aprem-a').value] = aprem || JOURNEE[1];
 };
-const modifierFermeture = (f) => {
-  choix = { du: f.du, au: f.au, origine: f };
+const lirePlages = () => ['matin', 'aprem'].filter((m) => $(m).checked).map((m) => [$(`${m}-de`).value, $(`${m}-a`).value]);
+const photoChoix = () => JSON.stringify([choix.du, choix.au, typeChoisi(), typeChoisi() === 'horaires' ? lirePlages() : [], $('motif').value.trim()]);
+const choixModifie = () => Boolean(choix) && photoChoix() !== depart;
+
+function modifierExistant(x) {
+  const du = x.jour || x.du;
+  const au = x.jour || x.au;
+  choix = { du, au, origine: x };
   attendFin = false;
-  $('motif').value = f.motif;
-  if (f.du.slice(0, 7) > mois || f.au.slice(0, 7) < mois) mois = (f.du > aujourdhui() ? f.du : aujourdhui()).slice(0, 7);
+  $('motif').value = x.motif;
+  remplirType(x.jour ? 'horaires' : 'ferme', x.plages || (semaineDu(du).length ? semaineDu(du) : JOURNEE));
+  depart = photoChoix();
+  if (du.slice(0, 7) > mois || au.slice(0, 7) < mois) mois = (du > aujourdhui() ? du : aujourdhui()).slice(0, 7);
   afficherChoix();
-};
+}
 function fermerChoix() {
   choix = null;
   attendFin = false;
@@ -263,40 +300,72 @@ function fermerChoix() {
 }
 
 function afficherChoix() {
+  const unJour = choix.du === choix.au;
+  if (!unJour) $('choix').elements.type.value = 'ferme';
+  const horaires = typeChoisi() === 'horaires';
   $('choix').hidden = false;
   $('choix-titre').textContent = periode(choix);
-  $('choix-aide').textContent = attendFin
-    ? "Fermé plusieurs jours ? Touchez aussi le dernier jour dans le calendrier."
-    : 'Pour choisir d\'autres dates, touchez un nouveau premier jour.';
-  $('choix-valider').textContent = choix.origine ? 'Mettre à jour le site' : 'Mettre en ligne';
+  $('types').hidden = !unJour;
+  $('plages').hidden = !horaires;
+  ['matin', 'aprem'].forEach((m) => {
+    $(`${m}-de`).disabled = !$(m).checked;
+    $(`${m}-a`).disabled = !$(m).checked;
+  });
+  $('choix-erreur').textContent = '';
+  $('choix-aide').textContent = horaires ? 'Décochez le matin ou l\'après-midi si vous êtes fermé à ce moment-là.'
+    : attendFin ? 'Fermé plusieurs jours ? Touchez aussi le dernier jour dans le calendrier.'
+      : 'Pour choisir d\'autres dates, touchez un nouveau premier jour.';
   $('choix-supprimer').hidden = !choix.origine;
   afficherCalendrier();
   // Tant qu'on attend le dernier jour, le calendrier doit rester à l'écran
   (attendFin ? $('choix-aide') : $('choix')).scrollIntoView({ block: 'nearest' });
 }
+$('types').addEventListener('change', afficherChoix);
+$('plages').addEventListener('change', (e) => {
+  if (e.target.type === 'checkbox') afficherChoix();
+  $('choix-erreur').textContent = '';
+});
 
 $('idees').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) $('motif').value = b.textContent;
 });
 $('choix-annuler').addEventListener('click', () => { fermerChoix(); afficherCalendrier(); });
+const enlever = (x) => {
+  etat.fermetures = etat.fermetures.filter((f) => f !== x);
+  etat.horaires = etat.horaires.filter((h) => h !== x);
+};
 $('choix-supprimer').addEventListener('click', () => {
-  etat.fermetures = etat.fermetures.filter((f) => f !== choix.origine);
+  enlever(choix.origine);
   fermerChoix();
-  publier('Fermeture supprimée du site.');
+  publier("C'est supprimé : retour aux horaires habituels.");
 });
 
-const ajouterFermeture = (nouvelle, origine) => {
-  etat.fermetures = [...etat.fermetures.filter((f) => f !== origine), nouvelle]
-    .sort((a, b) => a.du.localeCompare(b.du));
-};
-const choixModifie = () => Boolean(choix) && (!choix.origine || choix.du !== choix.origine.du
-  || choix.au !== choix.origine.au || $('motif').value.trim() !== choix.origine.motif);
 function validerChoix() {
-  const f = { du: choix.du, au: choix.au, motif: $('motif').value.trim() };
-  ajouterFermeture(f, choix.origine);
+  const { du, au, origine } = choix;
+  const motif = $('motif').value.trim();
+  const plages = lirePlages();
+  const horaires = typeChoisi() === 'horaires';
+  if (horaires) {
+    const heures = plages.flat();
+    const erreur = !plages.length ? 'Cochez le matin ou l\'après-midi, ou choisissez « Fermé toute la journée ».'
+      : heures.some((h) => !h) ? 'Remplissez toutes les heures.'
+        : heures.some((h, i) => i > 0 && h <= heures[i - 1]) ? 'Ces heures ne se suivent pas. Vérifiez-les.' : '';
+    if (erreur) {
+      $('choix-erreur').textContent = erreur;
+      return false;
+    }
+  }
+  const jour = aujourdhui();
+  if (origine) enlever(origine);
+  // Le passé ne sert plus ; une fermeture remplace les horaires spéciaux des mêmes jours
+  etat.fermetures = etat.fermetures.filter((f) => f.au >= jour);
+  etat.horaires = etat.horaires.filter((h) => h.jour >= jour && (h.jour < du || h.jour > au));
+  if (horaires) etat.horaires = [...etat.horaires, { jour: du, plages, motif }].sort((a, b) => a.jour.localeCompare(b.jour));
+  else etat.fermetures = [...etat.fermetures, { du, au, motif }].sort((a, b) => a.du.localeCompare(b.du));
   fermerChoix();
-  publier(`C'est en ligne. Fermé : ${periode(f).toLowerCase()}.`);
+  publier(`C'est en ligne. ${periode({ du, au })} : ${horaires ? `ouvert de ${ecrireHeures(plages)}` : 'fermé'}.`);
+  return true;
 }
 $('choix').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -305,14 +374,18 @@ $('choix').addEventListener('submit', (e) => {
 
 function afficherFermetures() {
   const jour = aujourdhui();
-  const aVenir = etat.fermetures.filter((f) => f.au >= jour);
+  const aVenir = [
+    ...etat.fermetures.filter((f) => f.au >= jour).map((f) => ({ x: f, du: f.du, titre: periode(f), detail: 'Fermé' })),
+    ...etat.horaires.filter((h) => h.jour >= jour && !fermetureDu(h.jour))
+      .map((h) => ({ x: h, du: h.jour, titre: periode({ du: h.jour, au: h.jour }), detail: `Ouvert de ${ecrireHeures(h.plages)}` }))
+  ].sort((a, b) => a.du.localeCompare(b.du));
   $('fermetures-vide').hidden = aVenir.length > 0;
-  $('fermetures-liste').replaceChildren(...aVenir.map((f) => {
+  $('fermetures-liste').replaceChildren(...aVenir.map(({ x, titre, detail }) => {
     const li = creer('li');
     const texte = creer('div');
-    texte.append(creer('strong', '', periode(f)), f.motif);
-    const b = bouton('Modifier', () => modifierFermeture(f));
-    b.setAttribute('aria-label', `Modifier la fermeture ${periode(f).toLowerCase()}`);
+    texte.append(creer('strong', '', titre), x.motif ? `${detail} (${x.motif})` : detail);
+    const b = bouton('Modifier', () => modifierExistant(x));
+    b.setAttribute('aria-label', `Modifier ${titre.toLowerCase()}`);
     li.append(texte, b);
     return li;
   }));
@@ -354,6 +427,7 @@ function afficherOffres() {
         publier(`C'est en ligne. « ${o.titre} » est affichée en grand.`);
       }));
     }
+    if (classe === 'terminee') actions.append(bouton('Remettre en ligne', () => ouvrirFiche(o, true)));
     const modifier = bouton('Modifier', () => ouvrirFiche(o));
     modifier.setAttribute('aria-label', `Modifier ${o.titre}`);
     actions.append(modifier);
@@ -401,7 +475,7 @@ const signaler = (message = '', champ = null) => {
   el.focus();
 };
 
-function ouvrirFiche(o) {
+function ouvrirFiche(o, reprise = false) {
   numeroFiche += 1;
   offreOuverte = o;
   const d = o || { pleinCadre: true, points: [], image: '' };
@@ -419,6 +493,13 @@ function ouvrirFiche(o) {
   departFiche = JSON.stringify(lireFiche());
   fiche.showModal();
   formulaire.querySelector('.fiche-corps').scrollTop = 0;
+  if (reprise) {
+    // Tout est gardé sauf les dates : il ne reste qu'à donner le nouveau dernier jour
+    formulaire.elements.du.value = '';
+    formulaire.elements.au.value = '';
+    $('fiche-titre').textContent = 'Remettre la promotion en ligne';
+    formulaire.elements.au.focus();
+  }
 }
 
 const quitterFiche = () => {
@@ -503,50 +584,70 @@ $('photo-fichier').addEventListener('change', async (e) => {
 });
 
 // ---------- Annonce ----------
-const lireAnnonce = () => ({ active: $('n-active').checked, texte: $('n-texte').value.trim(), au: $('n-au').value });
-const annonceModifiee = () => JSON.stringify(lireAnnonce()) !== JSON.stringify(etat.notification);
-const remplirAnnonce = () => {
-  $('n-active').checked = etat.notification.active;
-  $('n-texte').value = etat.notification.texte;
-  $('n-au').value = etat.notification.au;
-  $('n-erreur').textContent = '';
+// Deux messages, même fonctionnement : case, texte, dernier jour, bouton
+const creerMessage = ({ cle, actif, prefixe, formulaire: idForm, nom, apres }) => {
+  const el = (n) => $(`${prefixe}-${n}`);
+  const m = {
+    nom,
+    lire: () => ({ [actif]: el(actif).checked, texte: el('texte').value.trim(), au: el('au').value }),
+    modifie: () => JSON.stringify(m.lire()) !== JSON.stringify(etat[cle]),
+    remplir: () => {
+      el(actif).checked = etat[cle][actif];
+      el('texte').value = etat[cle].texte;
+      el('au').value = etat[cle].au;
+      el('erreur').textContent = '';
+      m.afficher();
+    },
+    afficher: () => {
+      const v = m.lire();
+      const finie = Boolean(v.au) && v.au < aujourdhui();
+      el('etat').textContent = !v[actif] ? 'Ce message est masqué.'
+        : finie ? `Terminé depuis le ${jourMois(v.au)} : il n'apparaît plus.`
+          : v.au ? `Visible jusqu'au ${jourMois(v.au)}.` : 'Visible, sans date de fin.';
+      el('publier').disabled = !m.modifie();
+      apres?.(v, v[actif] && !finie);
+    },
+    publier: () => {
+      const v = m.lire();
+      if (v[actif] && !v.texte) {
+        el('erreur').textContent = 'Écrivez un message, ou décochez la case.';
+        el('texte').focus();
+        return false;
+      }
+      if (v[actif] && v.au && v.au < aujourdhui()) {
+        el('erreur').textContent = `Le ${jourMois(v.au)} est déjà passé : le message ne s'afficherait pas. Choisissez un jour à venir, ou effacez la date.`;
+        el('au').focus();
+        return false;
+      }
+      etat[cle] = v;
+      publier(v[actif] ? "C'est en ligne : le message est à jour." : "C'est fait : le message est masqué.");
+      return true;
+    }
+  };
+  $(idForm).addEventListener('input', () => { el('erreur').textContent = ''; m.afficher(); });
+  $(idForm).addEventListener('submit', (e) => { e.preventDefault(); if (m.modifie()) m.publier(); });
+  return m;
 };
-function afficherAnnonce() {
-  const { active, texte, au } = lireAnnonce();
-  const finie = Boolean(au) && au < aujourdhui();
-  $('apercu-texte').textContent = texte || 'Votre message';
-  $('apercu-annonce').classList.toggle('masquee', !active || finie);
-  $('apercu-etat').textContent = !active ? "L'annonce est masquée."
-    : finie ? `Terminée depuis le ${jourMois(au)} : elle n'apparaît plus.`
-      : au ? `Visible jusqu'au ${jourMois(au)}.` : 'Visible, sans date de fin.';
-  $('n-publier').disabled = !annonceModifiee();
-}
-$('vue-annonce').addEventListener('input', () => {
-  $('n-erreur').textContent = '';
-  afficherAnnonce();
-});
-function publierAnnonce() {
-  const n = lireAnnonce();
-  if (n.active && !n.texte) {
-    $('n-erreur').textContent = "Écrivez un message, ou décochez « Afficher l'annonce ».";
-    $('n-texte').focus();
-    return false;
-  }
-  etat.notification = n;
-  publier(n.active ? "C'est en ligne : l'annonce est à jour." : "C'est fait : l'annonce est masquée.");
-  return true;
-}
-$('annonce-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (annonceModifiee()) publierAnnonce();
-});
+const MESSAGES = {
+  message: creerMessage({ cle: 'message', actif: 'actif', prefixe: 'g', formulaire: 'general-form', nom: 'le message en haut du site' }),
+  annonce: creerMessage({
+    cle: 'notification', actif: 'active', prefixe: 'n', formulaire: 'annonce-form', nom: "l'annonce en bas de l'écran",
+    apres: (v, visible) => {
+      $('apercu-texte').textContent = v.texte || 'Votre message';
+      $('apercu-annonce').classList.toggle('masquee', !visible);
+    }
+  })
+};
 
 // ---------- Démarrage ----------
 appeler('/admin/api/contenu').then((c) => {
   version = c.version;
-  publie = { fermetures: c.fermetures, offres: c.offres, notification: c.notification };
+  publie = {
+    fermetures: c.fermetures, horaires: c.horaires || [], offres: c.offres,
+    message: c.message || { actif: false, texte: '', au: '' }, notification: c.notification
+  };
   etat = copie(publie);
-  remplirAnnonce();
+  Object.values(MESSAGES).forEach((m) => m.remplir());
   afficherTout();
   ouvrirVue();
   $('chargement').hidden = true;

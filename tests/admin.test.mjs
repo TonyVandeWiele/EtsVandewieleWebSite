@@ -120,6 +120,17 @@ test('le contenu douteux est refusé', () => {
   assert.equal(avec({ intrus: 1 }).contenu.offres[0].intrus, undefined);
 });
 
+test('horaires spéciaux et message général : heures vérifiées, anciens contenus acceptés', () => {
+  const avec = (plages) => valider({ ...CONTENU_INITIAL, horaires: [{ jour: '2026-12-24', plages }] });
+  assert.deepEqual(avec([['09:00', '12:00'], ['13:00', '16:00']]).contenu.horaires[0].plages.length, 2);
+  for (const p of [[], [['12:00', '09:00']], [['09:00', '13:00'], ['12:00', '16:00']], [['9h', '12:00']], [['09:00', '25:00']], 'x', [null]]) {
+    assert.ok(avec(p).erreurs, JSON.stringify(p));
+  }
+  const { horaires, message, ...ancien } = CONTENU_INITIAL;
+  assert.deepEqual(valider(ancien).contenu.horaires, []);
+  assert.ok(valider({ ...CONTENU_INITIAL, message: { actif: true, texte: '' } }).erreurs);
+});
+
 test('images : type vérifié dans les octets', async () => {
   const env = environnement();
   const envoyer = (o) => image.onRequestPost({ env, request: new Request(`${SITE}/admin/api/image`, { method: 'POST', body: o }) });

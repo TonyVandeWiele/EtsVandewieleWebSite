@@ -2,9 +2,12 @@
 
 export const CLE_CONTENU = 'contenu';
 export const MAX_FERMETURES = 30;
+export const MAX_HORAIRES = 30;
 export const MAX_OFFRES = 6;
 
 const IMAGE = /^(images\/[a-z0-9-]+\.(webp|avif|jpe?g|png)|\/api\/image\/[0-9a-f]{32})$/;
+
+const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const estDate = (v) => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -55,6 +58,19 @@ export function valider(brut) {
     return { du, au, motif: texte(f.motif, 80, `${nom}, motif`) };
   }).sort((a, b) => a.du.localeCompare(b.du));
 
+  // Champs ajoutés après la première mise en ligne : absents des anciens contenus
+  const horaires = liste(source.horaires ?? [], MAX_HORAIRES, 'Horaires spéciaux').map((h, i) => {
+    const nom = `Horaire spécial ${i + 1}`;
+    const plages = Array.isArray(h.plages) ? h.plages : [];
+    const heures = plages.flat();
+    const valides = plages.length >= 1 && plages.length <= 2
+      && plages.every((p) => Array.isArray(p) && p.length === 2)
+      && heures.every((v) => typeof v === 'string' && HEURE.test(v))
+      && heures.every((v, n) => n === 0 || v > heures[n - 1]);
+    if (!valides) erreurs.push(`${nom} : heures invalides.`);
+    return { jour: date(h.jour, `${nom}, jour`, true), plages: valides ? plages : [], motif: texte(h.motif, 80, `${nom}, motif`) };
+  }).sort((a, b) => a.jour.localeCompare(b.jour));
+
   const offres = liste(source.offres, MAX_OFFRES, 'Promotions').map((o, i) => {
     const nom = `Promotion ${i + 1}`;
     const du = date(o.du, `${nom}, début`);
@@ -84,6 +100,13 @@ export function valider(brut) {
     };
   });
 
+  const a = objet(source.message);
+  const message = {
+    actif: a.actif === true,
+    texte: texte(a.texte, 120, "Message général", a.actif === true),
+    au: date(a.au, "Message général, fin")
+  };
+
   const n = objet(source.notification);
   const notification = {
     active: n.active === true,
@@ -91,12 +114,14 @@ export function valider(brut) {
     au: date(n.au, 'Notification, fin')
   };
 
-  return erreurs.length ? { erreurs } : { contenu: { fermetures, offres, notification } };
+  return erreurs.length ? { erreurs } : { contenu: { fermetures, horaires, offres, message, notification } };
 }
 
 // Repris de index.html : point de départ de l'admin tant que rien n'a été publié.
 export const CONTENU_INITIAL = {
   fermetures: [],
+  horaires: [],
+  message: { actif: false, texte: '', au: '' },
   offres: [
     {
       titre: "Batterie AS offerte à l'achat d'un set",

@@ -31,17 +31,17 @@
 
   <nav class="onglets" id="onglets" aria-label="Que voulez-vous changer ?" hidden>
     <div class="cadre">
-      <a href="#fermetures">Fermetures</a>
+      <a href="#horaires">Horaires</a>
       <a href="#promotions">Promotions</a>
-      <a href="#annonce">Annonce</a>
+      <a href="#messages">Messages</a>
     </div>
   </nav>
 
   <main class="cadre">
     <p id="chargement">Chargement…</p>
 
-    <section id="vue-fermetures" aria-labelledby="t-fermetures" hidden>
-      <h2 id="t-fermetures">Quand êtes-vous fermé ?</h2>
+    <section id="vue-horaires" aria-labelledby="t-horaires" hidden>
+      <h2 id="t-horaires">Fermetures et horaires spéciaux</h2>
       <p class="aide">Touchez un jour dans le calendrier. Pour des congés, touchez le premier jour, puis le dernier.</p>
 
       <div class="deux-colonnes">
@@ -57,6 +57,7 @@
           <div class="jours" id="jours"></div>
           <ul class="legende">
             <li><i class="pastille ferme"></i> Fermeture prévue</li>
+            <li><i class="pastille special"></i> Horaires spéciaux</li>
             <li><i class="pastille repos"></i> Fermé chaque semaine</li>
           </ul>
         </div>
@@ -65,6 +66,23 @@
           <form class="choix" id="choix" hidden>
             <h3 id="choix-titre"></h3>
             <p class="aide" id="choix-aide"></p>
+            <div class="types" id="types" role="radiogroup" aria-label="Que se passe-t-il ce jour-là ?">
+              <label><input type="radio" name="type" value="ferme"> Fermé toute la journée</label>
+              <label><input type="radio" name="type" value="horaires"> Ouvert, avec d'autres heures</label>
+            </div>
+            <div class="plages" id="plages">
+              <div class="plage">
+                <label class="case"><input type="checkbox" id="matin"> Matin</label>
+                <input type="time" id="matin-de" aria-label="Matin, ouverture"> <span>à</span>
+                <input type="time" id="matin-a" aria-label="Matin, fermeture">
+              </div>
+              <div class="plage">
+                <label class="case"><input type="checkbox" id="aprem"> Après-midi</label>
+                <input type="time" id="aprem-de" aria-label="Après-midi, ouverture"> <span>à</span>
+                <input type="time" id="aprem-a" aria-label="Après-midi, fermeture">
+              </div>
+            </div>
+            <p class="erreur-champ" id="choix-erreur" role="alert"></p>
             <label for="motif">Raison, visible par les clients <span class="option">facultatif</span></label>
             <input type="text" id="motif" maxlength="80">
             <div class="idees" id="idees">
@@ -73,13 +91,13 @@
               <button type="button">Fermeture exceptionnelle</button>
             </div>
             <div class="actions">
-              <button type="submit" class="principal" id="choix-valider"></button>
+              <button type="submit" class="principal" id="choix-valider">Mettre en ligne</button>
               <button type="button" id="choix-annuler">Annuler</button>
               <button type="button" class="danger" id="choix-supprimer">Supprimer</button>
             </div>
           </form>
 
-          <h3>Fermetures prévues</h3>
+          <h3>Déjà prévu</h3>
           <ul class="lignes" id="fermetures-liste"></ul>
           <p class="aide" id="fermetures-vide">Aucune pour le moment.</p>
           <p class="aide">Pensez aussi à les indiquer sur votre fiche Google : le site ne peut pas le faire pour vous.</p>
@@ -97,8 +115,19 @@
       <p class="aide" id="offres-vide">Aucune promotion. Le site propose le catalogue STIHL à la place.</p>
     </section>
 
-    <section id="vue-annonce" aria-labelledby="t-annonce" hidden>
-      <h2 id="t-annonce">L'annonce en bas de l'écran</h2>
+    <section id="vue-messages" aria-label="Messages" hidden>
+      <h2>Le message en haut du site</h2>
+      <p class="aide">Un bandeau orange que tous les visiteurs voient en arrivant : délai de réparation, information importante…</p>
+      <form class="champs champs-seuls" id="general-form" novalidate>
+        <label class="case"><input type="checkbox" id="g-actif"> Afficher ce message</label>
+        <label>Message <input type="text" id="g-texte" maxlength="120" placeholder="Délai de réparation actuel : environ 2 semaines"></label>
+        <label>Dernier jour <span class="option">facultatif</span> <input type="date" id="g-au"></label>
+        <p class="aide" id="g-etat"></p>
+        <p class="erreur-champ" id="g-erreur" role="alert"></p>
+        <div class="actions"><button type="submit" class="principal" id="g-publier">Mettre en ligne</button></div>
+      </form>
+
+      <h2 class="suite">L'annonce en bas de l'écran</h2>
       <p class="aide">Un petit message qui apparaît quand on fait défiler le site sur ordinateur. Il mène aux promotions.</p>
       <div class="deux-colonnes">
         <form class="champs" id="annonce-form" novalidate>
@@ -114,7 +143,7 @@
             <strong>Offre STIHL du moment</strong>
             <span id="apercu-texte"></span>
           </div>
-          <p class="aide" id="apercu-etat"></p>
+          <p class="aide" id="n-etat"></p>
         </div>
       </div>
     </section>
